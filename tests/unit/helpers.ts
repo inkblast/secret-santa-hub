@@ -1,5 +1,6 @@
 import { vi } from "vitest";
-import { auth } from "@/auth";
+import { getSession } from "@/lib/session";
+import { organizerEmailFor } from "@/lib/env";
 import { prisma } from "@/lib/db";
 import { seedEvent } from "@/lib/event";
 
@@ -7,14 +8,14 @@ export const ORIGIN = "http://localhost:3000";
 
 export async function resetDb() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "Assignment","Vote","Participant","Session","Account","User","Option","Event","RateLimit" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "Assignment","Vote","Participant","Session","User","Option","Event","RateLimit" RESTART IDENTITY CASCADE',
   );
   await seedEvent();
 }
 
 export async function makeUser(name: string, opts: { participant?: boolean; team?: string } = {}) {
-  const email = `${name.toLowerCase()}@example.test`;
-  const user = await prisma.user.create({ data: { email } });
+  const email = name === "Organizer" ? organizerEmailFor("Organizer") : `${name.toLowerCase()}@example.test`;
+  const user = await prisma.user.create({ data: { email, name, role: name === "Organizer" ? "organizer" : "participant" } });
   const participant =
     opts.participant === false
       ? null
@@ -25,8 +26,8 @@ export async function makeUser(name: string, opts: { participant?: boolean; team
 }
 
 export function signInAs(who: { user: { id: string }; email: string } | null) {
-  vi.mocked(auth as unknown as () => Promise<unknown>).mockResolvedValue(
-    who ? { user: { id: who.user.id, email: who.email }, expires: "2999-01-01" } : null,
+  vi.mocked(getSession as unknown as () => Promise<unknown>).mockResolvedValue(
+    who ? { user: { id: who.user.id, email: who.email } } : null,
   );
 }
 

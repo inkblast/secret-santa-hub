@@ -1,44 +1,27 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
-import { readFile, rm } from "node:fs/promises";
-import path from "node:path";
 import { TEST_DB } from "../../playwright.config";
 
 const prisma = new PrismaClient({ datasources: { db: { url: TEST_DB } } });
-const MAIL_DIR = path.join(process.cwd(), ".dev-mail");
 
-const people = [
-  { name: "Ada", email: "ada@example.test" },
-  { name: "Ben", email: "ben@example.test" },
-  { name: "Cleo", email: "cleo@example.test" },
-  { name: "Olu", email: "organizer@example.test" }, // the organizer also takes part
-];
+const ORGANIZER_CODE = "e2e-organizer-code";
+const people = [{ name: "Ada" }, { name: "Ben" }, { name: "Cleo" }, { name: "Olu" }]; // Olu is the organizer, who also takes part
 
-async function signIn(page: Page, email: string) {
-  await rm(path.join(MAIL_DIR, `${email}.txt`), { force: true });
+async function signInWithCode(page: Page, code: string) {
   await page.goto("/login");
-  await page.getByLabel("Work email").fill(email);
-  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "Check" })).toBeVisible();
-  let link = "";
-  await expect(async () => {
-    link = (await readFile(path.join(MAIL_DIR, `${email}.txt`), "utf8")).trim();
-    expect(link).toContain("/api/auth/callback/resend");
-  }).toPass({ timeout: 15_000 });
-  await page.goto(link);
+  await page.getByLabel("Your sign-in code").fill(code);
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("tablist", { name: "Sections" })).toBeVisible();
 }
 
-async function newUser(browser: Browser, email: string) {
+async function newPage(browser: Browser) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const page = await context.newPage();
-  await signIn(page, email);
-  return page;
+  return context.newPage();
 }
 
 test.beforeAll(async () => {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "Assignment","Vote","Participant","Session","Account","VerificationToken","User","Option","Event","RateLimit" RESTART IDENTITY CASCADE',
+    'TRUNCATE TABLE "Assignment","Vote","Participant","Session","User","Option","Event","RateLimit" RESTART IDENTITY CASCADE',
   );
 });
 test.afterAll(async () => { await prisma.$disconnect(); });
@@ -46,20 +29,45 @@ test.afterAll(async () => { await prisma.$disconnect(); });
 test("sign in, join, vote, draw, unwrap, reset", async ({ browser }, testInfo) => {
   const e2ee = testInfo.project.name === "e2ee"; // encrypted draw: passphrases at join and unwrap
   const passOf = (name: string) => `santa-${name}-passphrase`;
-  // Sign-in rejects an address outside the allowed domains with a clear message.
-  const stranger = await browser.newPage();
+  // A wrong code is rejected with a clear message.
+  const stranger = await newPage(browser);
   await stranger.goto("/login");
-  await stranger.getByLabel("Work email").fill("someone@elsewhere.test");
-  await stranger.getByRole("button", { name: "Email me a sign-in link" }).click();
-  await expect(stranger.getByText("not on this event's allowed list")).toBeVisible();
+  await stranger.getByLabel("Your sign-in code").fill("WRONG-CODE1");
+  await stranger.getByRole("button", { name: "Sign in" }).click();
+  await expect(stranger.getByText("That code did not work")).toBeVisible();
   await stranger.close();
 
+  // The organizer signs in with the code from the environment and creates a personal code per person.
+  const org = await newPage(browser);
+  await signInWithCode(org, ORGANIZER_CODE);
+  await org.getByRole("tab", { name: "Organizer" }).click();
+  await org.getByLabel("Names, one per line").fill("Ada\nBen\nCleo");
+  await org.getByRole("button", { name: "Create sign-in codes" }).click();
+  const codes: Record<string, string> = {};
+  for (const name of ["Ada", "Ben", "Cleo"]) {
+    codes[name] = (await org.locator(`[data-code-for="${name}"] code`).innerText()).trim();
+  }
+
   const pages: Page[] = [];
-  for (const p of people) pages.push(await newUser(browser, p.email));
+  for (const name of ["Ada", "Ben", "Cleo"]) {
+    const page = await newPage(browser);
+    await signInWithCode(page, codes[name]);
+    pages.push(page);
+  }
+  pages.push(org);
+
+  // A personal code works once: reusing Ada's code in a fresh browser fails.
+  const reuse = await newPage(browser);
+  await reuse.goto("/login");
+  await reuse.getByLabel("Your sign-in code").fill(codes.Ada);
+  await reuse.getByRole("button", { name: "Sign in" }).click();
+  await expect(reuse.getByText("That code did not work")).toBeVisible();
+  await reuse.close();
 
   // Join.
   for (const [i, p] of people.entries()) {
     const page = pages[i];
+    await page.getByRole("tab", { name: "My Santa" }).click();
     await page.getByLabel("Display name").fill(p.name);
     await page.getByLabel("Wishlist").fill(`${p.name} would like tea`);
     if (e2ee) {
@@ -85,7 +93,6 @@ test("sign in, join, vote, draw, unwrap, reset", async ({ browser }, testInfo) =
   await expect(pages[0].getByRole("tab", { name: "Organizer" })).toHaveCount(0);
 
   // Organizer draws with a two-step confirm.
-  const org = pages[3];
   await org.getByRole("tab", { name: "Organizer" }).click();
   await expect(org.getByText("4 signed up. 4 votes cast.")).toBeVisible();
   await org.getByRole("button", { name: "Run the draw" }).click();

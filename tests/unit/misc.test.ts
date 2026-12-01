@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildAnnouncement } from "@/lib/announcement";
 import { buildIcs } from "@/lib/ics";
-import { isEmailAllowed } from "@/lib/env";
+import { isOrganizerEmail, organizerEmailFor, organizerEntries } from "@/lib/env";
 
 const base = {
   title: "Secret Santa 2026", exchangeDate: "2026-12-18", exchangeTime: "15:00", budget: "LKR 3,000", note: "Wrap it nicely.",
@@ -43,13 +43,13 @@ describe("ics", () => {
   });
 });
 
-describe("email allowlist", () => {
-  it("allows listed domains and organizers only", () => {
-    expect(isEmailAllowed("a@example.test")).toBe(true);
-    expect(isEmailAllowed("A@Example.Test ")).toBe(true);
-    expect(isEmailAllowed("organizer@example.test")).toBe(true);
-    expect(isEmailAllowed("a@evil.test")).toBe(false);
-    expect(isEmailAllowed("a@sub.example.test")).toBe(false);
-    expect(isEmailAllowed("")).toBe(false);
+describe("organizer codes", () => {
+  it("parses name=code entries from the environment and ignores short or malformed ones", () => {
+    vi.stubEnv("ORGANIZER_CODES", "Alex=alex-secret-1, Sam Lee=sam-secret-22 ,Bad=short,=nocode,noequals");
+    expect(organizerEntries().map((o) => o.name)).toEqual(["Alex", "Sam Lee"]);
+    expect(isOrganizerEmail(organizerEmailFor("Sam Lee"))).toBe(true);
+    expect(isOrganizerEmail(organizerEmailFor("Bad"))).toBe(false);
+    expect(isOrganizerEmail("alex@example.test")).toBe(false);
+    vi.unstubAllEnvs();
   });
 });

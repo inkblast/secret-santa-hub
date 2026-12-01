@@ -30,7 +30,7 @@ export function buildAnnouncement(i: AnnouncementInput): string {
     lines.push("Vote for the party plan:");
     for (const o of i.options) lines.push(`- ${o.label}${o.description ? `: ${o.description}` : ""}`);
   }
-  lines.push("", `Sign in, join and vote here: ${LINK_PLACEHOLDER}`);
+  lines.push("", `Open ${LINK_PLACEHOLDER} and sign in with the personal code the organizer sent you. Then join and vote.`);
   const text = lines.join("\n");
   return i.siteUrl ? text.replaceAll(LINK_PLACEHOLDER, i.siteUrl) : text;
 }

@@ -7,7 +7,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ---- Auth.js tables (database session strategy) ----
+// ---- Users and sessions (sign-in by one-time codes) ----
 
 model User {
   id            String       @id @default(cuid())
@@ -15,29 +15,13 @@ model User {
   email         String       @unique
   emailVerified DateTime?
   image         String?
-  // "participant" | "organizer", derived from ORGANIZER_EMAILS at sign-in
+  // "participant" | "organizer". Organizers come from ORGANIZER_CODES.
   role          String       @default("participant")
-  accounts      Account[]
+  // SHA-256 of the one-time sign-in code. Null once the code has been used.
+  codeHash      String?      @unique
+  codeIssuedAt  DateTime?
   sessions      Session[]
   participant   Participant?
-}
-
-model Account {
-  userId            String
-  type              String
-  provider          String
-  providerAccountId String
-  refresh_token     String?
-  access_token      String?
-  expires_at        Int?
-  token_type        String?
-  scope             String?
-  id_token          String?
-  session_state     String?
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@id([provider, providerAccountId])
 }
 
 model Session {
@@ -45,14 +29,6 @@ model Session {
   userId       String
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-}
-
-model VerificationToken {
-  identifier String
-  token      String
-  expires    DateTime
-
-  @@id([identifier, token])
 }
 
 // ---- App tables ----

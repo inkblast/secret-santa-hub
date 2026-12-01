@@ -10,7 +10,7 @@ import { isE2E } from "./env";
  */
 export async function buildState(user: AuthedUser) {
   const event = await getEvent();
-  const [options, participants, me, tallies, myVoteRow] = await Promise.all([
+  const [options, participants, me, tallies, myVoteRow, rosterRows] = await Promise.all([
     prisma.option.findMany({ orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     prisma.participant.findMany({
       orderBy: { joinedAt: "asc" },
@@ -27,6 +27,13 @@ export async function buildState(user: AuthedUser) {
     prisma.participant
       .findUnique({ where: { userId: user.id }, select: { vote: { select: { optionId: true } } } })
       .then((p) => p?.vote ?? null),
+    user.isOrganizer
+      ? prisma.user.findMany({
+          where: { role: "participant" },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, codeHash: true, participant: { select: { id: true } }, _count: { select: { sessions: true } } },
+        })
+      : Promise.resolve([]),
   ]);
 
   const counts = new Map(tallies.map((t) => [t.optionId, t._count._all]));
@@ -60,6 +67,12 @@ export async function buildState(user: AuthedUser) {
     admin: user.isOrganizer
       ? {
           settings,
+          // Who has been invited, and how far they got. Never contains codes (only hashes exist).
+          roster: rosterRows.map((r) => ({
+            id: r.id,
+            name: r.name ?? "Unnamed",
+            status: (r.participant ? "joined" : r._count.sessions > 0 || !r.codeHash ? "signed_in" : "invited") as "joined" | "signed_in" | "invited",
+          })),
           people: participants.map((p) => ({
             id: p.id, displayName: p.displayName, team: p.team, rsvp: p.rsvp,
             dietary: p.dietary ?? "", publicKey: (p.publicKey ?? null) as JsonWebKey | null, giftReady: event.stage === "drawn" ? p.giftReady : false,

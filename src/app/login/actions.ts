@@ -1,42 +1,36 @@
 "use server";
 
 import { headers } from "next/headers";
-import { signIn } from "@/auth";
-import { isEmailAllowed } from "@/lib/env";
+import { redirect } from "next/navigation";
+import { ensureOrganizerUser, matchOrganizerCode, redeemInviteCode } from "@/lib/codes";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
-import { signInSchema } from "@/lib/validation";
+import { endSession, startSession } from "@/lib/session";
 
-export type LoginState = { status: "idle" | "sent" | "error"; message: string };
+export type LoginState = { status: "idle" | "error"; message: string };
 
-export async function requestSignInLink(_prev: LoginState, formData: FormData): Promise<LoginState> {
-  const parsed = signInSchema.safeParse({ email: String(formData.get("email") ?? "") });
-  if (!parsed.success) {
-    return { status: "error", message: parsed.error.issues[0]?.message ?? "Enter a valid email address." };
+export async function signInWithCode(_prev: LoginState, formData: FormData): Promise<LoginState> {
+  const code = String(formData.get("code") ?? "").slice(0, 100);
+  if (!code.trim()) return { status: "error", message: "Enter the sign-in code the organizer gave you." };
+
+  // 20 tries per 15 minutes per IP.
+  const limit = await rateLimit(`login:ip:${clientIp(await headers())}`, 20, 15 * 60);
+  if (!limit.ok) {
+    return { status: "error", message: `Too many tries. Wait about ${Math.ceil(limit.retryAfterSec / 60)} minute(s) and try again.` };
   }
-  const email = parsed.data.email;
 
-  if (!isEmailAllowed(email)) {
+  const organizer = matchOrganizerCode(code);
+  const userId = organizer ? (await ensureOrganizerUser(organizer)).id : (await redeemInviteCode(code))?.id;
+  if (!userId) {
     return {
       status: "error",
-      message: "That address is not on this event's allowed list. Use your work email, or ask the organizer.",
+      message: "That code did not work. Personal codes work once. Check for typos, or ask the organizer for a new code.",
     };
   }
+  await startSession(userId);
+  redirect("/");
+}
 
-  // 5 emails per hour per address and per IP.
-  const ip = clientIp(await headers());
-  const [byEmail, byIp] = await Promise.all([
-    rateLimit(`signin:email:${email}`, 5, 3600),
-    rateLimit(`signin:ip:${ip}`, 5, 3600),
-  ]);
-  if (!byEmail.ok || !byIp.ok) {
-    const mins = Math.ceil(Math.max(byEmail.ok ? 0 : byEmail.retryAfterSec, byIp.ok ? 0 : byIp.retryAfterSec) / 60);
-    return { status: "error", message: `Too many sign-in emails. Try again in about ${mins} minute(s).` };
-  }
-
-  try {
-    await signIn("resend", { email, redirect: false, redirectTo: "/" });
-  } catch {
-    return { status: "error", message: "We could not send the email. Try again in a minute." };
-  }
-  return { status: "sent", message: `Check ${email} for your sign-in link.` };
+export async function signOutAction() {
+  await endSession();
+  redirect("/login");
 }

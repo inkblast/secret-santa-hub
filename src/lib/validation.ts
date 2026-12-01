@@ -88,8 +88,8 @@ export function parsePlanDetails(raw: unknown): PlanDetails | null {
   return p.success ? p.data : null;
 }
 
-export const signInSchema = z.object({
-  email: z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a valid email address.")),
+export const invitesBodySchema = z.object({
+  names: z.array(z.string().trim().min(1, "Enter at least one name.").max(60, "Keep each name under 60 characters.")).min(1, "Enter at least one name.").max(200, "Add at most 200 people at a time."),
 });
 
 // ---- Encrypted-draw mode ----

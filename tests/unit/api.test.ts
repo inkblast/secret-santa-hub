@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/auth", () => ({ auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
+vi.mock("@/lib/session", () => ({ getSession: vi.fn(), startSession: vi.fn(), endSession: vi.fn() }));
 
 import { prisma } from "@/lib/db";
 import { adminCtx, makeUser, req, resetDb, signInAs } from "./helpers";
@@ -57,11 +57,6 @@ describe("authorisation", () => {
     expect(res.status).toBe(403);
   });
 
-  it("rejects sign-in sessions for addresses off the allowlist", async () => {
-    const stranger = await prisma.user.create({ data: { email: "someone@elsewhere.test" } });
-    signInAs({ user: stranger, email: stranger.email });
-    expect((await getState(req("GET", "/api/state"), undefined)).status).toBe(403);
-  });
 });
 
 describe("draw, giftee and privacy", () => {

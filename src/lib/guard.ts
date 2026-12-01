@@ -1,16 +1,15 @@
-import { auth } from "@/auth";
+import { getSession } from "./session";
 import { prisma } from "./db";
-import { isEmailAllowed, isOrganizerEmail } from "./env";
+import { isOrganizerEmail } from "./env";
 import { HttpError } from "./http";
 
 export type AuthedUser = { id: string; email: string; isOrganizer: boolean };
 
 export async function requireUser(): Promise<AuthedUser> {
-  const session = await auth();
+  const session = await getSession();
   const id = session?.user?.id;
   const email = session?.user?.email;
   if (!id || !email) throw new HttpError(401, "Sign in to continue.");
-  if (!isEmailAllowed(email)) throw new HttpError(403, "This email address is not allowed to use this site.");
   return { id, email, isOrganizer: isOrganizerEmail(email) };
 }
 

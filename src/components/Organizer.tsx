@@ -8,6 +8,106 @@ import { ConfirmButton, RsvpPill } from "./ui";
 import { DrawError, drawRing } from "@/lib/draw";
 import { encryptFor } from "@/lib/e2e-crypto";
 
+/* ---------- Invites (one-time sign-in codes) ---------- */
+type Issued = { name: string; code: string };
+
+function InvitesCard() {
+  const { state, refresh, toast } = useApp();
+  const { busy, run } = useBusy();
+  const [names, setNames] = useState("");
+  // Codes live in component state only. They are shown once and the server keeps just a hash.
+  const [issued, setIssued] = useState<Issued[]>([]);
+  const roster = state.admin!.roster;
+
+  const create = (e: React.FormEvent) => {
+    e.preventDefault();
+    const list = names.split("\n").map((n) => n.trim()).filter(Boolean);
+    if (list.length === 0) return toast("Enter at least one name.", "bad");
+    void run(async () => {
+      const res = await request<{ invites: Issued[] }>("POST", "/api/admin/invites", { names: list });
+      if (!res.ok) return toast(res.error, "bad");
+      setIssued((prev) => [...prev, ...res.data.invites]);
+      setNames("");
+      await refresh();
+      toast(`Created ${res.data.invites.length} sign-in code(s). Copy them now.`, "good");
+    });
+  };
+  const reissue = (id: string) =>
+    void run(async () => {
+      const res = await request<Issued>("POST", `/api/admin/invites/${encodeURIComponent(id)}`);
+      if (!res.ok) return toast(res.error, "bad");
+      setIssued((prev) => [...prev, res.data]);
+      await refresh();
+      toast(`New code for ${res.data.name}. They were signed out everywhere.`, "good");
+    });
+  const remove = (id: string) =>
+    void run(async () => {
+      const res = await request("DELETE", `/api/admin/invites/${encodeURIComponent(id)}`);
+      if (!res.ok) return toast(res.error, "bad");
+      await refresh();
+    });
+  const copyAll = async () => {
+    try {
+      await navigator.clipboard.writeText(issued.map((i) => `${i.name}: ${i.code}`).join("\n"));
+      toast("Codes copied.", "good");
+    } catch {
+      toast("Could not copy. Select the codes and copy them by hand.", "bad");
+    }
+  };
+
+  const STATUS = { invited: ["pill-warn", "Not signed in yet"], signed_in: ["pill-plain", "Signed in"], joined: ["pill-good", "Joined"] } as const;
+
+  return (
+    <section className="card" aria-labelledby="inv-h">
+      <h2 id="inv-h" className="card-title">Invite people</h2>
+      <p className="muted mt-1">Each person gets a personal sign-in code. It works once, then it is used up. Send each code only to its owner.</p>
+      <form onSubmit={create} className="mt-4 space-y-3">
+        <div>
+          <label htmlFor="inv-names" className="label">Names, one per line</label>
+          <textarea id="inv-names" className="input min-h-[120px]" value={names} onChange={(e) => setNames(e.target.value)} />
+        </div>
+        <button type="submit" className="btn btn-primary" disabled={busy}>Create sign-in codes</button>
+      </form>
+
+      {issued.length > 0 && (
+        <div className="mt-4 space-y-3" aria-live="polite">
+          <p className="notice notice-warn">These codes are shown once. Copy them before you leave this tab.</p>
+          <ul className="space-y-1">
+            {issued.map((i, idx) => (
+              <li key={`${i.name}-${idx}`} data-code-for={i.name} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-field px-3 py-2">
+                <span className="font-semibold">{i.name}</span>
+                <code className="font-mono tracking-wider">{i.code}</code>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn" onClick={copyAll}>Copy all codes</button>
+            <button type="button" className="btn btn-quiet" onClick={() => setIssued([])}>Hide codes</button>
+          </div>
+        </div>
+      )}
+
+      {roster.length > 0 && (
+        <ul className="mt-4 divide-y divide-line">
+          {roster.map((r) => (
+            <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{r.name}</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className={`pill ${STATUS[r.status][0]}`}>{STATUS[r.status][1]}</span>
+                <ConfirmButton label="New code" confirmLabel={`New code for ${r.name}`} busy={busy} onConfirm={() => reissue(r.id)}
+                  warning="Their old code stops working and they are signed out on every device." className="btn-quiet !min-h-[44px]" />
+                {r.status !== "joined" && (
+                  <ConfirmButton label="Remove" confirmLabel={`Remove ${r.name}`} danger busy={busy} onConfirm={() => remove(r.id)} className="!min-h-[44px]" />
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /* ---------- Draw ---------- */
 function DrawCard() {
   const { state, refresh, toast } = useApp();
@@ -350,6 +450,7 @@ function AnnouncementCard() {
 export function Organizer() {
   return (
     <div className="space-y-4">
+      <InvitesCard />
       <DrawCard />
       <PlanCard />
       <SettingsCard />

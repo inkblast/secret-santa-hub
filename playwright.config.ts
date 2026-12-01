@@ -5,12 +5,7 @@ export const TEST_DB = process.env.TEST_DATABASE_URL ?? "postgresql://ink@localh
 
 const baseEnv = {
   DATABASE_URL: TEST_DB,
-  AUTH_SECRET: "e2e-secret",
-  AUTH_TRUST_HOST: "true",
-  RESEND_API_KEY: "",
-  EMAIL_FROM: "Secret Santa <santa@example.test>",
-  ALLOWED_EMAIL_DOMAINS: "example.test",
-  ORGANIZER_EMAILS: "organizer@example.test",
+  ORGANIZER_CODES: "Olu=e2e-organizer-code",
 };
 const server = (port: number, extra: Record<string, string>) => ({
   command: `npx next dev -p ${port}`,

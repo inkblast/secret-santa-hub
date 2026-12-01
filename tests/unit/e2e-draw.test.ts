@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/auth", () => ({ auth: vi.fn(), signIn: vi.fn(), signOut: vi.fn(), handlers: {} }));
+vi.mock("@/lib/session", () => ({ getSession: vi.fn(), startSession: vi.fn(), endSession: vi.fn() }));
 
 import { prisma } from "@/lib/db";
 import { drawRing } from "@/lib/draw";

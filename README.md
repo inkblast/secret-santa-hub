@@ -2,7 +2,7 @@
 
 A small, mobile-first site for a company Secret Santa: join, get drawn, unwrap your giftee privately, vote on the party, RSVP. Built for 20 to 200 people, used for about a month, then archived.
 
-Stack: Next.js 15 (App Router, TypeScript strict), PostgreSQL + Prisma, Auth.js v5 (email magic link via Resend, database sessions), Tailwind CSS, zod, vitest, Playwright.
+Stack: Next.js 15 (App Router, TypeScript strict), PostgreSQL + Prisma, sign-in with organizer-issued one-time codes (database sessions in an httpOnly cookie), Tailwind CSS, zod, vitest, Playwright.
 
 ## Privacy: read this first
 
@@ -22,17 +22,23 @@ npm run db:seed                 # creates the event row and two default options
 npm run dev
 ```
 
-Without `RESEND_API_KEY`, in development the sign-in link is written to `.dev-mail/<email>.txt` (git-ignored) instead of being emailed. In production a missing key makes sign-in fail.
+Sign in at `/login` with the organizer code from `ORGANIZER_CODES` (the default in `.env` is `dev-organizer-code`). Then open the **Organizer** tab, paste names into **Invite people**, and use the personal codes it shows.
+
+## How sign-in works
+
+- **Organizer:** signs in with a code from the `ORGANIZER_CODES` environment variable (`Name=code`, comma-separated, each at least 8 characters). Organizer codes are reusable. Removing an entry revokes that organizer on the next request.
+- **Everyone else:** the organizer pastes names into **Invite people** and gets one personal code per person (like `K7M2P-9XQ4T`). Send each person only their own code in chat. The code works **once**: signing in uses it up and starts a 30-day session.
+- **Another device:** a signed-in person can make their own one-time code under "Sign in on another device". The organizer never sees it.
+- **Lost access:** the organizer can issue a **new code**. That replaces the old code and signs the person out on every device.
+- Codes are stored only as SHA-256 hashes and are shown once. Sessions are random tokens in an httpOnly, SameSite cookie (`__Host-` prefixed and Secure in production), stored hashed. Failed sign-ins are limited to 20 per 15 minutes per IP.
+- **Privacy caveat:** whoever creates or reissues a code could use it to sign in as that person and unwrap their giftee. Reissuing signs the real person out, so it is noticeable, but not impossible. If that matters for your group, turn on the encrypted draw: the giftee then also needs the person's passphrase.
 
 ### Environment variables
 
 | Variable | Meaning |
 |---|---|
 | `DATABASE_URL` | Postgres connection string |
-| `AUTH_SECRET` | Random secret (`npx auth secret`) |
-| `RESEND_API_KEY`, `EMAIL_FROM` | Resend key and a verified sender, e.g. `Secret Santa <santa@your-domain>` |
-| `ALLOWED_EMAIL_DOMAINS` | Comma-separated domains allowed to sign in |
-| `ORGANIZER_EMAILS` | Comma-separated organizer addresses (allowed even outside the domains). Organizer status is checked against this list on every request, so removing an address revokes it. |
+| `ORGANIZER_CODES` | Organizer sign-in codes, `Name=code,Name2=code2`. Use long random codes. |
 | `NEXT_PUBLIC_SITE_URL` | Public site URL, no trailing slash (used in the announcement text and origin checks) |
 | `NEXT_PUBLIC_E2E_DRAW` | Optional. `true` turns on the end-to-end encrypted draw (below). Default `false`. |
 
@@ -42,12 +48,12 @@ Without `RESEND_API_KEY`, in development the sign-in link is written to `.dev-ma
 
 1. Create a Postgres database (Neon or Supabase free tier) and copy its connection string.
 2. Push this folder to a Git repository and import it in Vercel.
-3. Add the seven environment variables above for the Production environment.
+3. Add the environment variables above for the Production environment.
 4. Set the **Build Command** to `npm run vercel-build` (runs `prisma generate`, `prisma migrate deploy`, `next build`).
 5. Deploy, then seed once from your machine against the production database:
    `DATABASE_URL="<production url>" npm run db:seed`
    (If you skip this, the app creates the event row and default options on first use.)
-6. In Resend, verify your sending domain. Sign in with an organizer address, open the **Organizer** tab, set the title, date, time, budget and message, and copy the announcement into your team chat.
+6. Sign in with your organizer code, open the **Organizer** tab, set the title, date, time, budget and message, invite people, and send each person their code with the announcement.
 
 ## Tests
 
@@ -64,10 +70,10 @@ Create the test database once (`createdb secret_santa_test`, then `DATABASE_URL=
 - **Draw algorithm:** secure Fisher-Yates (`crypto.randomInt`), then a ring: each person gives to the next, the last to the first. With constraints (excluded pairs, avoid same team) it re-shuffles up to 1000 times until every edge of the ring is allowed, so the result is **still a single cycle**. That is stricter than a plain derangement, so rarely a feasible rule set can fail; the message tells the organizer to loosen the rules. Excluded pairs apply in both directions. People with an empty team are never treated as same-team.
 - The draw runs in one transaction that locks the event row (`SELECT ... FOR UPDATE`), so two organizers drawing at once end with one success and one clean "already happened".
 - **Progress strip:** open is step 1, drawn is step 3, and on or after the exchange date is step 4 (the day itself counts as Party day).
-- **Roles:** `User.role` is written at sign-in, but authorisation re-checks `ORGANIZER_EMAILS` and the domain allowlist on every request.
+- **Roles:** organizer status is re-checked against `ORGANIZER_CODES` on every request.
 - **Admin data:** food needs and draw rules reach the browser only inside `admin` in `/api/state`, and only for organizers. `GET /api/calendar` serves the `.ics` file.
-- **Deviations from the spec:** a `RateLimit` table (fixed-window counters in Postgres, since in-memory limits do not work across serverless instances); string columns plus `CHECK` constraints instead of Prisma enums; Postgres is used locally too (no SQLite); the Resend provider is used for the Auth.js email flow; default budget text is `LKR 3,000` (editable); calendar events last 2 hours.
-- **CSRF:** SameSite cookies plus an Origin / Fetch-Metadata check on every mutating route, in addition to Auth.js and server-action defaults.
+- **Deviations from the spec:** a `RateLimit` table (fixed-window counters in Postgres, since in-memory limits do not work across serverless instances); string columns plus `CHECK` constraints instead of Prisma enums; Postgres is used locally too (no SQLite); email magic links were replaced by organizer-issued one-time codes with small custom cookie sessions (Auth.js removed); default budget text is `LKR 3,000` (editable); calendar events last 2 hours.
+- **CSRF:** SameSite cookies plus an Origin / Fetch-Metadata check on every mutating route, in addition to the framework's server-action origin check.
 
 ## Optional: end-to-end encrypted draw
 
@@ -88,6 +94,6 @@ Trade-offs, plainly:
 ## Archiving after the event
 
 1. Export anything you want to keep, such as the vote tallies. Do **not** export the `Assignment` table.
-2. Delete personal data: `TRUNCATE "Assignment","Vote","Participant","Session","Account","VerificationToken","User","RateLimit" CASCADE;`
-3. Either delete the Vercel project and the database, or keep the site as a static "see you next year" page by removing `ALLOWED_EMAIL_DOMAINS` and `ORGANIZER_EMAILS` so nobody can sign in.
-4. Revoke the Resend API key.
+2. Delete personal data: `TRUNCATE "Assignment","Vote","Participant","Session","User","RateLimit" CASCADE;`
+3. Either delete the Vercel project and the database, or keep the site up as is.
+4. Remove `ORGANIZER_CODES` so nobody can sign in.

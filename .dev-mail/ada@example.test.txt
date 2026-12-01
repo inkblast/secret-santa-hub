@@ -1,0 +1,1 @@
+http://localhost:3101/api/auth/callback/resend?callbackUrl=http%3A%2F%2Flocalhost%3A3101%2F&token=3c6bef1af9745135b871e8067710e700f100a7d079201f9f3ea493681ab5102c&email=ada%40example.test

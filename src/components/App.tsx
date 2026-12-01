@@ -9,6 +9,7 @@ import { MySanta } from "./MySanta";
 import { PartyDay } from "./PartyDay";
 import { Crew } from "./Crew";
 import { Organizer } from "./Organizer";
+import { DeviceCode } from "./DeviceCode";
 
 type TabId = "santa" | "party" | "crew" | "organizer";
 type Toast = { id: number; message: string; kind: "good" | "bad" };
@@ -82,7 +83,7 @@ export function App({ signOutSlot }: { signOutSlot: React.ReactNode }) {
           </div>
 
           <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} tabIndex={0} className="mt-4 focus:outline-none">
-            {tab === "santa" && <MySanta />}
+            {tab === "santa" && (<><MySanta /><DeviceCode /></>)}
             {tab === "party" && <PartyDay />}
             {tab === "crew" && <Crew />}
             {tab === "organizer" && isOrganizer && <Organizer />}
