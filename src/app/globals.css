@@ -1,0 +1,113 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #f3f1f7;
+  --surface: #ffffff;
+  --field: #faf9fc;
+  --ink: #1d1b30;
+  --muted: #67647d;
+  --line: #ddd9e8;
+  --accent: #b0204a;
+  --accent-ink: #ffffff;
+  --gold: #b78a2c;
+  --good: #1e7a54;
+  --good-bg: #e1f3ea;
+  --warn: #9a5a10;
+  --warn-bg: #fbeedb;
+  --bad: #a3231f;
+  --bad-bg: #fbe4e2;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141223;
+    --surface: #1e1b31;
+    --field: #171428;
+    --ink: #f0edfa;
+    --muted: #a6a2c0;
+    --line: #38334f;
+    --accent: #ff7a9c;
+    --accent-ink: #2a0713;
+    --gold: #e3b75a;
+    --good: #6fd3a4;
+    --good-bg: #12332a;
+    --warn: #f0b865;
+    --warn-bg: #3a2a10;
+    --bad: #ff9a94;
+    --bad-bg: #3d1718;
+    color-scheme: dark;
+  }
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  min-height: 100vh;
+}
+h1, h2, h3 { font-family: "Bricolage Grotesque", ui-rounded, system-ui, sans-serif; line-height: 1.15; }
+
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+/* Candy-stripe ribbon across the very top of the page */
+.ribbon {
+  height: 8px;
+  background: repeating-linear-gradient(-45deg, var(--accent) 0 10px, var(--surface) 10px 20px, var(--gold) 20px 30px, var(--surface) 30px 40px);
+}
+
+/* Gift-tag countdown: clipped tag shape with a punched hole */
+.gift-tag {
+  --hole: 7px;
+  position: relative;
+  min-width: 108px;
+  padding: 14px 18px 12px 38px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  text-align: center;
+  clip-path: polygon(18px 0, 100% 0, 100% 100%, 18px 100%, 0 50%);
+  -webkit-mask: radial-gradient(circle var(--hole) at 22px 50%, transparent 98%, #000 100%);
+  mask: radial-gradient(circle var(--hole) at 22px 50%, transparent 98%, #000 100%);
+}
+.gift-tag .big { font-family: "Bricolage Grotesque", ui-rounded, system-ui, sans-serif; font-weight: 800; font-size: 2rem; line-height: 1; }
+.gift-tag .small { font-size: 0.75rem; font-weight: 600; margin-top: 4px; opacity: 0.92; }
+
+@layer components {
+  .card { @apply rounded-card border border-line bg-surface p-4 sm:p-5; }
+  .card-title { @apply font-display text-lg font-bold; }
+  .muted { @apply text-sm text-muted; }
+
+  .btn {
+    @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-[0.95rem] font-semibold text-ink;
+    @apply transition-colors hover:border-accent disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary { @apply border-accent bg-accent text-accent-ink hover:opacity-90; }
+  .btn-danger { @apply border-bad text-bad hover:bg-bad-bg; }
+  .btn-quiet { @apply border-transparent bg-transparent text-muted hover:text-ink; }
+
+  .label { @apply mb-1 block text-sm font-semibold; }
+  .hint { @apply mt-1 block text-xs text-muted; }
+  .input {
+    @apply min-h-[44px] w-full rounded-xl border border-line bg-field px-3 py-2 text-base text-ink placeholder:text-muted;
+  }
+  textarea.input { @apply min-h-[88px] resize-y; }
+
+  .pill { @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold; }
+  .pill-good { @apply bg-good-bg text-good; }
+  .pill-warn { @apply bg-warn-bg text-warn; }
+  .pill-bad { @apply bg-bad-bg text-bad; }
+  .pill-plain { @apply border border-line text-muted; }
+
+  .notice { @apply rounded-xl px-3 py-2 text-sm; }
+  .notice-warn { @apply bg-warn-bg text-warn; }
+  .notice-good { @apply bg-good-bg text-good; }
+  .notice-bad { @apply bg-bad-bg text-bad; }
+}

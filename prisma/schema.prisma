@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---- Auth.js tables (database session strategy) ----
+
+model User {
+  id            String       @id @default(cuid())
+  name          String?
+  email         String       @unique
+  emailVerified DateTime?
+  image         String?
+  // "participant" | "organizer", derived from ORGANIZER_EMAILS at sign-in
+  role          String       @default("participant")
+  accounts      Account[]
+  sessions      Session[]
+  participant   Participant?
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// ---- App tables ----
+
+// Single row, id is always "event".
+model Event {
+  id            String    @id @default("event")
+  title         String    @default("Secret Santa")
+  exchangeDate  DateTime? @db.Date
+  exchangeTime  String    @default("15:00") // HH:mm, Asia/Colombo
+  budget        String    @default("LKR 3,000")
+  note          String    @default("")
+  stage         String    @default("open") // "open" | "drawn"
+  drawnAt       DateTime?
+  finalOptionId String?
+  finalDetails  Json? // { venue, address, timings }
+  settings      Json      @default("{}") // { excludedPairs: [string, string][], avoidSameTeam: boolean }
+
+  finalOption Option? @relation("FinalOption", fields: [finalOptionId], references: [id], onDelete: SetNull)
+}
+
+model Participant {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  displayName String
+  team        String   @default("")
+  wishlist    String   @default("")
+  loves       String   @default("")
+  avoid       String   @default("")
+  dietary     String   @default("")
+  rsvp        String   @default("in_person") // "in_person" | "remote" | "unsure"
+  giftReady   Boolean  @default(false)
+  joinedAt    DateTime @default(now())
+  // Encrypted-draw mode only: RSA-OAEP public key (JWK) and the private key encrypted in the browser.
+  publicKey    Json?
+  encryptedKey String?
+
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  givingTo      Assignment? @relation("Giver")
+  receivingFrom Assignment? @relation("Receiver")
+  vote          Vote?
+}
+
+// Only ever queried by giverParticipantId = current participant.
+model Assignment {
+  id                    String   @id @default(cuid())
+  giverParticipantId    String   @unique
+  // Server-side draw: receiverParticipantId is set. Encrypted draw: it is null and only `ciphertext` is stored.
+  receiverParticipantId String?  @unique
+  ciphertext            String?
+  createdAt             DateTime @default(now())
+
+  giver    Participant  @relation("Giver", fields: [giverParticipantId], references: [id], onDelete: Cascade)
+  receiver Participant? @relation("Receiver", fields: [receiverParticipantId], references: [id], onDelete: Cascade)
+}
+
+model Option {
+  id          String @id @default(cuid())
+  label       String
+  description String @default("")
+  sortOrder   Int    @default(0)
+
+  votes  Vote[]
+  events Event[] @relation("FinalOption")
+}
+
+model Vote {
+  participantId String   @id
+  optionId      String
+  updatedAt     DateTime @updatedAt
+
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  option      Option      @relation(fields: [optionId], references: [id], onDelete: Cascade)
+}
+
+// Fixed-window rate limiter that works across serverless instances.
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+}
